@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -24,9 +27,13 @@ jobs:
       - name: Build QuestMap Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Upload QuestMap APK
-        uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk QuestMap-debug.apk
+
+      - name: Publish Direct APK Download
+        uses: softprops/action-gh-release@v2
         with:
-          name: QuestMap-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+          tag_name: latest-debug
+          name: QuestMap Latest Debug APK
+          prerelease: true
+          files: QuestMap-debug.apk
