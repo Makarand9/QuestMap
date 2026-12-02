@@ -12,7 +12,7 @@ android {
     namespace = "com.waypoint.app"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.waypoint.app"
+        applicationId = "com.questmap.app"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersion.getProperty("VERSION_CODE").toInt()
@@ -52,7 +52,13 @@ android {
         // Older installed updaters reject APKs above 150 MiB. Keep every ABI while
         // compressing native libraries in the download; Android extracts them on install.
         jniLibs.useLegacyPackaging = true
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += listOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "/META-INF/DEPENDENCIES",
+            "/META-INF/INDEX.LIST",
+            "/META-INF/NOTICE*",
+            "/META-INF/LICENSE*"
+        )
     }
 }
 androidComponents.beforeVariants { variant ->
@@ -66,6 +72,10 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.graphhopper:graphhopper-core:9.1") {
+        exclude(group = "org.slf4j", module = "slf4j-api")
+    }
     ksp("androidx.room:room-compiler:2.8.5")
     androidTestImplementation("androidx.room:room-testing:2.8.5")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
