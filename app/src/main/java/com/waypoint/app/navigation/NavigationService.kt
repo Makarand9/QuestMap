@@ -17,6 +17,10 @@ class NavigationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var serviceSessionId: String? = null
     private var screenOffReceiverRegistered = false
+    private var lastVibratedStep: Int = -1
+    private var wasOffRoute: Boolean = false
+    private var wasOverSpeed: Boolean = false
+    private var arrivalChimePlayed: Boolean = false
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
@@ -46,6 +50,43 @@ class NavigationService : Service() {
                 else routeGuidance(s.route, s.progress).instruction
             }.distinctUntilChanged().collect { text ->
                 if (text != null) getSystemService(NotificationManager::class.java).notify(10, notification(text))
+            }
+        }
+
+        // Smart navigation haptics + destination arrival accomplishment chime
+        scope.launch {
+            controller.state.collect { s ->
+                if (s.arrived && !arrivalChimePlayed) {
+                    arrivalChimePlayed = true
+                    QuestHaptics.vibrateArrival(this@NavigationService)
+                    QuestHaptics.playArrivalAccomplishmentSound(this@NavigationService, scope)
+                } else if (!s.arrived) {
+                    arrivalChimePlayed = false
+                }
+
+                if (!s.navigating) {
+                    lastVibratedStep = -1
+                    wasOffRoute = false
+                    wasOverSpeed = false
+                    return@collect
+                }
+
+                if (s.offRoute && !wasOffRoute) {
+                    QuestHaptics.vibrateOffRoute(this@NavigationService)
+                }
+                wasOffRoute = s.offRoute
+
+                if (s.overSpeedLimit && !wasOverSpeed) {
+                    QuestHaptics.vibrateSpeedWarning(this@NavigationService)
+                }
+                wasOverSpeed = s.overSpeedLimit
+
+                val progress = s.progress
+                if (progress != null && progress.toTurn <= 160.0 && progress.nextStep != lastVibratedStep) {
+                    lastVibratedStep = progress.nextStep
+                    val guidance = routeGuidance(s.route, progress)
+                    QuestHaptics.vibrateForManeuver(this@NavigationService, guidance.maneuver)
+                }
             }
         }
     }
