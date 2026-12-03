@@ -50,7 +50,6 @@ jobs:
           curl -fL "https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar" -o planetiler.jar
           java -Xmx6g -jar planetiler.jar \
             --osm-path=region.osm.pbf \
-            --bounds=osm \
             --download \
             --output="${SLUG}-tiles.pmtiles" \
             --force
@@ -86,3 +85,4 @@ jobs:
           files: |
             ${{ env.SLUG }}-tiles.pmtiles
             ${{ env.SLUG }}-routing.zip
+            
