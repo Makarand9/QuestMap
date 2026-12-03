@@ -174,9 +174,34 @@ internal fun MapLegendControl(state: NavState, modifier: Modifier = Modifier) {
                         end = if (keyOnRight) gutter else 0.dp,
                         bottom = gutter + toolStackHeight * 2)
             }
-            AtlasTool(world, Icons.Default.Info, keyLabel, { expanded = !expanded },
-                modifier = keyModifier,
-                hudSize = state.hudSize, caption = "Map info")
+                        Column(keyModifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
+                Column(Modifier.width(hudToolColumnWidth(state.hudSize)), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(context, QuestMinModeActivity::class.java)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            )
+                        },
+                        shape = hudShape(world),
+                        color = Color.Black,
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFFFB000)),
+                        modifier = Modifier.size(hudToolVisualSize(state.hudSize))
+                            .semantics { contentDescription = "OLED Power Saver" }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.size(20.dp)) {
+                                drawCircle(color = Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()))
+                                drawArc(color = Color.White, startAngle = -90f, sweepAngle = 180f, useCenter = true)
+                            }
+                        }
+                    }
+                    Text("OLED", fontFamily = hudFont(world), fontSize = TypeScale.Caption, color = Color(0xFFFFB000), fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                AtlasTool(world, Icons.Default.Info, keyLabel, { expanded = !expanded },
+                    hudSize = state.hudSize, caption = "Map info")
+            }
+
         }
     }
 }
