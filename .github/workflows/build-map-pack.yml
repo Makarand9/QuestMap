@@ -63,7 +63,7 @@ jobs:
             datareader.file: region.osm.pbf
             graph.location: graph-cache
             import.osm.ignored_highways: ""
-            graph.encoded_values: car_access, car_average_speed, bike_access, bike_average_speed, bike_priority, foot_access, foot_average_speed, foot_priority, road_class, road_environment, max_speed
+            graph.encoded_values: car_access, car_average_speed, bike_access, bike_average_speed, bike_priority, foot_access, foot_average_speed, foot_priority, road_class, road_environment, max_speed, roundabout, hike_rating
             profiles:
               - name: car
                 custom_model_files: [car.json]
