@@ -659,7 +659,8 @@ class NavigationController(private val app: Application, private val repository:
             progress=if(it.navigating)it.progress else null)}
         routeJob = scope.launch {
             try {
-                val routes = repository.routeOptions(origin,target.point,s.mode)
+                val offlineRoute = com.waypoint.app.offline.OfflineGraphHopperRouter.route(app, origin, target.point, s.mode)
+val routes = if (offlineRoute != null) listOf(offlineRoute) else repository.routeOptions(origin, target.point, s.mode)
                 val route = routes.firstOrNull() ?: error("No ${s.mode.routeDescription} route found. Choose another destination.")
                 ensureActive()
                 if(generation!=routeGeneration || _state.value.selected?.id!=target.id || _state.value.mode!=s.mode)return@launch
