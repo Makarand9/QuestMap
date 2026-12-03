@@ -161,7 +161,7 @@ internal object OfflineMapStyleFile {
         val atomic = AtomicFile(target)
         val stream = atomic.startWrite()
         try {
-            stream.write(json.toByteArray(Charsets.UTF_8))
+            stream.write(RegionPackManager.rewriteStyleForOfflinePack(context, json).toByteArray(Charsets.UTF_8))
             atomic.finishWrite(stream)
         } catch (error: Throwable) {
             atomic.failWrite(stream)
