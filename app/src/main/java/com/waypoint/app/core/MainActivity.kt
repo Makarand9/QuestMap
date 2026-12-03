@@ -233,10 +233,10 @@ fun WaypointApp(controller: NavigationController,state: NavState,destinationLaun
     var nearbySelectedPlace by remember { mutableStateOf<NearbyPlace?>(null) }
     val privacyPreferences = remember(context) { context.getSharedPreferences("waypoint-privacy", android.content.Context.MODE_PRIVATE) }
     var googleWebLookupsEnabled by remember(privacyPreferences) {
-        mutableStateOf(privacyPreferences.getBoolean("google-place-details", false))
+        mutableStateOf(privacyPreferences.getBoolean("google-place-details", true))
     }
     var commonsPlacePhotosEnabled by remember(privacyPreferences) {
-        mutableStateOf(privacyPreferences.getBoolean("commons-place-photos", false))
+        mutableStateOf(privacyPreferences.getBoolean("commons-place-photos", true))
     }
     fun setGoogleWebLookupsEnabled(enabled: Boolean) {
         googleWebLookupsEnabled = enabled
