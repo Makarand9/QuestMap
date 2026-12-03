@@ -497,32 +497,26 @@ internal fun NavSideControls(state: NavState, onMute: () -> Unit, onLocate: () -
             val limit = state.speedLimitKmh
             if (state.speedWarning && limit != null && state.navigating) SpeedLimitSign(speedLimitForDisplay(limit, state.imperial), over)
             ChromeButton(world, Icons.Default.Layers, "Worlds", onWorlds)
-                        val navContext = androidx.compose.ui.platform.LocalContext.current
+        }
+        Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val navContext = LocalContext.current
             Surface(
                 onClick = {
                     navContext.startActivity(android.content.Intent(navContext, QuestMinModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 },
-                shape = RoundedCornerShape(24.dp),
+                shape = hudShape(world),
                 color = Color.Black,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFFFB000)),
-                modifier = Modifier.heightIn(min = 48.dp)
+                border = BorderStroke(1.5.dp, Color(0xFFFFB000)),
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "OLED Power Saver" }
             ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                                     Canvas(Modifier.size(18.dp)) {
-                     drawCircle(color = Color.White, style = Stroke(width = 1.6.dp.toPx()))
-                     drawArc(color = Color.White, startAngle = -90f, sweepAngle = 180f, useCenter = true)
-                 }
-                    Text("OLED", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Box(contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(20.dp)) {
+                        drawCircle(color = Color.White, style = Stroke(width = 1.6.dp.toPx()))
+                        drawArc(color = Color.White, startAngle = -90f, sweepAngle = 180f, useCenter = true)
+                    }
                 }
             }
-
-        }
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CompassRose(heading, world, onRecenter = onLocate, northUp = state.keepMapNorthUp,
                 onToggleOrientation = onToggleMapOrientation)
             ChromeButton(world, if (state.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
