@@ -192,7 +192,7 @@ private fun QuestMinModeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = maneuverIcon(guidance.maneuver),
+                    imageVector = minModeManeuverIcon(guidance.maneuver),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(116.dp)
@@ -266,7 +266,7 @@ private fun QuestMinModeScreen(
     }
 }
 
-private fun maneuverIcon(maneuver: Maneuver?): ImageVector {
+private fun minModeManeuverIcon(maneuver: Maneuver?): ImageVector {
     if (maneuver == null) return Icons.Default.Straight
     return when (maneuver.type) {
         "arrive" -> Icons.Default.Flag
