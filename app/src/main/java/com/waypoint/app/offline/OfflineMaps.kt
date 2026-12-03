@@ -534,7 +534,7 @@ fun OfflineMapsPanel(
                 Text("${state.regions.size} saved areas · ${formatMapBytes(totalBytes)}", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
         }
-
+RegionPacksSection(androidx.compose.ui.platform.LocalContext.current)
         Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
