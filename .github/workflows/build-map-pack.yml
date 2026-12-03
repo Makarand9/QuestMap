@@ -3,14 +3,10 @@ name: Build Offline Map Pack
 on:
   workflow_dispatch:
     inputs:
-      region_path:
-        description: 'Any Geofabrik region path (e.g. asia/india/western-zone, asia/india/southern-zone, europe/monaco)'
+      region_id:
+        description: 'Any Geofabrik region ID (e.g. western-zone, southern-zone, northern-zone, india, us/california)'
         required: true
-        default: 'asia/india/western-zone'
-      region_name:
-        description: 'Display name for this region'
-        required: true
-        default: 'India - Western Zone (Maharashtra, Goa, Gujarat)'
+        default: 'western-zone'
 
 permissions:
   contents: write
@@ -25,19 +21,31 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Download Geofabrik OSM extract
+      - name: Resolve & Download Geofabrik OSM extract
         env:
-          REGION_PATH: ${{ inputs.region_path }}
+          REGION_ID: ${{ inputs.region_id }}
         run: |
-          SLUG=$(echo "$REGION_PATH" | tr '/' '-')
-          echo "SLUG=$SLUG" >> $GITHUB_ENV
-          curl -fL "https://download.geofabrik.de/${REGION_PATH}-latest.osm.pbf" -o region.osm.pbf
+          python3 - << 'PYEOF'
+          import json, os, urllib.request
+          rid = os.environ["REGION_ID"].strip().lower()
+          data = json.loads(urllib.request.urlopen("https://download.geofabrik.de/index-v1-nogeom.json").read())
+          match = next((f["properties"] for f in data["features"] if f["properties"].get("id", "").lower() == rid), None)
+          if not match:
+              raise SystemExit(f"Region ID '{rid}' not found in Geofabrik index.")
+          pbf_url = match["urls"]["pbf"]
+          slug = rid.replace("/", "-")
+          name = match.get("name", rid)
+          print(f"Matched: {name} -> {pbf_url}")
+          with open(os.environ["GITHUB_ENV"], "a") as envf:
+              envf.write(f"PBF_URL={pbf_url}\nSLUG={slug}\nREGION_NAME={name}\n")
+          PYEOF
+          curl -fL "$PBF_URL" -o region.osm.pbf
           ls -lh region.osm.pbf
 
       - name: Build OpenMapTiles vector archive (tiles.pmtiles)
         run: |
           curl -fL "https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar" -o planetiler.jar
-          java -Xmx12g -jar planetiler.jar \
+          java -Xmx6g -jar planetiler.jar \
             --osm-path=region.osm.pbf \
             --download \
             --output="${SLUG}-tiles.pmtiles" \
@@ -61,7 +69,7 @@ jobs:
               - name: foot
                 custom_model_files: [foot.json]
           EOF
-          java -Xmx12g -jar graphhopper.jar import gh-config.yml
+          java -Xmx6g -jar graphhopper.jar import gh-config.yml
           zip -r "${SLUG}-routing.zip" graph-cache
           ls -lh "${SLUG}-routing.zip"
 
