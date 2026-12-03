@@ -8,8 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,17 +18,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessLow
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.RoundaboutRight
 import androidx.compose.material.icons.filled.Straight
@@ -52,12 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,6 +87,9 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val OLED_MIN_STYLE_JSON = """
@@ -102,14 +108,24 @@ private const val OLED_MIN_STYLE_JSON = """
       "paint": { "background-color": "#000000" }
     },
     {
+      "id": "oled-water-outline",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "water",
+      "paint": {
+        "line-color": "#262626",
+        "line-width": 1.0
+      }
+    },
+    {
       "id": "oled-roads-minor",
       "type": "line",
       "source": "openmaptiles",
       "source-layer": "transportation",
       "minzoom": 13,
       "paint": {
-        "line-color": "#262626",
-        "line-width": 1.2
+        "line-color": "#2E2E2E",
+        "line-width": 1.6
       }
     },
     {
@@ -119,8 +135,8 @@ private const val OLED_MIN_STYLE_JSON = """
       "source-layer": "transportation",
       "filter": ["in", "class", "motorway", "trunk", "primary", "secondary"],
       "paint": {
-        "line-color": "#454545",
-        "line-width": 2.2
+        "line-color": "#4A4A4A",
+        "line-width": 3.0
       }
     }
   ]
@@ -128,7 +144,12 @@ private const val OLED_MIN_STYLE_JSON = """
 """
 
 class QuestMinModeActivity : ComponentActivity() {
-    private val brightnessSteps = floatArrayOf(0.01f, 0.05f, 0.20f)
+    // 0 = Auto (system light sensor), 1 = Night Dim (10%), 2 = Sunlight Boost (85%)
+    private val brightnessSteps = floatArrayOf(
+        WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+        0.10f,
+        0.85f
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -142,7 +163,7 @@ class QuestMinModeActivity : ComponentActivity() {
         val controller = (application as WaypointApplication).navigation
         setContent {
             val state by controller.state.collectAsStateWithLifecycle()
-            var dimStep by remember { mutableIntStateOf(0) }
+            var modeStep by remember { mutableIntStateOf(0) }
 
             LaunchedEffect(state.arrived, state.navigating) {
                 if (state.arrived || !state.navigating) {
@@ -152,10 +173,10 @@ class QuestMinModeActivity : ComponentActivity() {
 
             QuestMinModeScreen(
                 state = state,
-                dimStep = dimStep,
+                brightnessStep = modeStep,
                 onCycleBrightness = {
-                    dimStep = (dimStep + 1) % brightnessSteps.size
-                    applyBrightness(brightnessSteps[dimStep])
+                    modeStep = (modeStep + 1) % brightnessSteps.size
+                    applyBrightness(brightnessSteps[modeStep])
                 },
                 onExitToFullMap = {
                     startActivity(
@@ -178,191 +199,274 @@ class QuestMinModeActivity : ComponentActivity() {
 @Composable
 private fun QuestMinModeScreen(
     state: NavState,
-    dimStep: Int,
+    brightnessStep: Int,
     onCycleBrightness: () -> Unit,
     onExitToFullMap: () -> Unit,
 ) {
+    // 8-point AMOLED burn-in protection drift every 45 seconds
     var shiftStep by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(60_000L)
-            shiftStep = (shiftStep + 1) % 4
+            delay(45_000L)
+            shiftStep = (shiftStep + 1) % 8
         }
     }
-    val shiftX = when (shiftStep) { 1 -> 2.dp; 2 -> (-2).dp; else -> 0.dp }
-    val shiftY = when (shiftStep) { 2 -> 2.dp; 3 -> (-2).dp; else -> 0.dp }
+    val shiftX = when (shiftStep) { 1, 2 -> 3.dp; 5, 6 -> (-3).dp; else -> 0.dp }
+    val shiftY = when (shiftStep) { 2, 3, 4 -> 3.dp; 6, 7 -> (-3).dp; else -> 0.dp }
 
     val guidance = routeGuidance(state.route, state.progress)
     val progress = state.progress
-    val muted = Color(0xFF7A7A7A)
-    val softWhite = Color(0xFFDADADA)
-    val speedVal = if (state.imperial) (state.speed * 2.23694f).roundToInt() else (state.speed * 3.6f).roundToInt()
-    val speedUnit = if (state.imperial) "mph" else "km/h"
-    val remText = formatMinModeEta(progress?.seconds ?: state.route?.seconds ?: 0.0)
-    val remDist = formatDistance(progress?.remaining ?: state.route?.meters ?: 0.0, state.imperial)
+    val steps = state.route?.steps.orEmpty()
+    val nextIndex = progress?.nextStep ?: 0
+    val nextManeuver = guidance.maneuver ?: steps.getOrNull(nextIndex)
+    val thenManeuver = steps.getOrNull(nextIndex + 1)
+    val currentRoadName = steps.getOrNull((nextIndex - 1).coerceAtLeast(0))?.road?.takeIf { it.isNotBlank() }
+        ?: nextManeuver?.road?.takeIf { it.isNotBlank() }
+    val nextRoadLabel = nextManeuver?.road?.takeIf { it.isNotBlank() }
+
+    val remSeconds = progress?.seconds ?: state.route?.seconds ?: 0.0
+    val remEtaText = formatMinModeEta(remSeconds)
+    val remDistText = formatDistance(progress?.remaining ?: state.route?.meters ?: 0.0, state.imperial)
+    val arrivalTimeText = remember(remSeconds.roundToInt() / 30) {
+        val arrivalMillis = System.currentTimeMillis() + (remSeconds * 1000.0).toLong()
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(arrivalMillis))
+    }
     val toTurnText = if (progress != null) formatDistance(progress.toTurn, state.imperial) else "—"
-    val veilAlpha = when (dimStep) { 0 -> 0.35f; 1 -> 0.18f; else -> 0.0f }
+    val primaryCue = if (!state.gpsReady) state.gpsStatus
+        else if (state.offRoute) "Rerouting..."
+        else nextRoadLabel ?: guidance.instruction
+
+    var turnScreenPoint by remember { mutableStateOf<Offset?>(null) }
+    val density = LocalDensity.current
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Live 10 FPS pure-black monochrome OLED MapLibre map
-        OledMinMapView(state = state, modifier = Modifier.fillMaxSize())
+        // 1. Full-screen 10 FPS pure-black monochrome MapLibre map
+        OledMinMapView(
+            state = state,
+            nextManeuver = nextManeuver,
+            onTurnScreenPoint = { turnScreenPoint = it },
+            modifier = Modifier.fillMaxSize()
+        )
 
-        // Centered monochrome navigation arrow
-        Canvas(
+        // Tap anywhere on the map area to exit back to the full game map (just like Google Maps)
+        Box(
             modifier = Modifier
-                .size(28.dp)
-                .align(Alignment.Center)
-        ) {
-            val path = Path().apply {
-                moveTo(size.width / 2f, 0f)
-                lineTo(size.width * 0.88f, size.height)
-                lineTo(size.width / 2f, size.height * 0.76f)
-                lineTo(size.width * 0.12f, size.height)
-                close()
-            }
-            drawPath(path, color = softWhite)
-        }
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onExitToFullMap
+                )
+        )
 
-        // Top compact monochrome turn banner
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(Color.Black.copy(alpha = 0.88f))
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-                .offset(x = shiftX, y = shiftY)
-        ) {
+        // 2. Floating next-turn street callout bubble ("↱ Marion St") anchored at turn coordinate
+        if (nextRoadLabel != null && turnScreenPoint != null) {
+            val pt = turnScreenPoint!!
+            val bubbleW = with(density) { 140.dp.toPx() }
+            val bubbleH = with(density) { 34.dp.toPx() }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.Bolt, contentDescription = null, tint = softWhite, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "POWER SAVER · ${state.mode.name}",
-                        color = muted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, Color(0xFF2B2B2B), RoundedCornerShape(18.dp))
-                        .clickable(onClick = onCycleBrightness)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Icon(
-                        imageVector = when (dimStep) {
-                            0 -> Icons.Default.BrightnessLow
-                            1 -> Icons.Default.BrightnessMedium
-                            else -> Icons.Default.BrightnessHigh
-                        },
-                        contentDescription = "Cycle brightness",
-                        tint = softWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = (pt.x - bubbleW).roundToInt().coerceAtLeast(16),
+                            y = (pt.y - bubbleH - 12).roundToInt().coerceAtLeast(220)
+                        )
+                    }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF2B2B2B))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
-                    imageVector = minModeManeuverIcon(guidance.maneuver),
+                    imageVector = minModeManeuverIcon(nextManeuver),
                     contentDescription = null,
-                    tint = softWhite,
-                    modifier = Modifier.size(54.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = nextRoadLabel,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // 3. Lower-third navigation puck (dark oval + crisp white chevron) + current road pill ("US-101 S")
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 112.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 62.dp, height = 42.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF1A1A1A)),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(22.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width / 2f, 0f)
+                        lineTo(size.width * 0.90f, size.height)
+                        lineTo(size.width / 2f, size.height * 0.72f)
+                        lineTo(size.width * 0.10f, size.height)
+                        close()
+                    }
+                    drawPath(path, color = Color.White)
+                }
+            }
+            if (currentRoadName != null) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF3A3A3A))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
                     Text(
-                        text = if (state.offRoute) "Rerouting..." else toTurnText,
-                        color = softWhite,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (!state.gpsReady) state.gpsStatus else guidance.instruction,
-                        color = Color(0xFFB0B0B0),
-                        fontSize = 16.sp,
-                        maxLines = 2,
+                        text = currentRoadName,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        // Bottom compact ETA + Speed + Exit bar
+        // 4. Top floating rounded Turn Card + attached "Then ↱" sub-tab
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.88f))
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-                .offset(x = shiftX, y = shiftY),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .offset(x = shiftX, y = shiftY)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Color(0xFF242424), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF121212))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(remText, color = softWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(remDist, color = muted, fontSize = 12.sp)
-                }
-                Column(horizontalAlignment = Alignment.End) {
+                Icon(
+                    imageVector = minModeManeuverIcon(nextManeuver),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "$speedVal",
-                        color = if (state.overSpeedLimit) Color(0xFFD96B6B) else softWhite,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                        text = toTurnText,
+                        color = Color(0xFFE5E5E5),
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Normal
                     )
-                    Text(speedUnit, color = muted, fontSize = 12.sp)
+                    Text(
+                        text = primaryCue,
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF222222))
+                        .clickable(onClick = onCycleBrightness)
+                        .padding(8.dp)
+                ) {
+                    Icon(
+                        imageVector = when (brightnessStep) {
+                            0 -> Icons.Default.BrightnessAuto
+                            1 -> Icons.Default.BrightnessLow
+                            else -> Icons.Default.BrightnessHigh
+                        },
+                        contentDescription = "Cycle brightness",
+                        tint = Color(0xFFD0D0D0),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(20.dp))
-                    .clickable(onClick = onExitToFullMap)
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.Close, contentDescription = null, tint = softWhite, modifier = Modifier.size(16.dp))
-                Text("Return to full map", color = softWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+
+            if (thenManeuver != null) {
+                Row(
+                    modifier = Modifier
+                        .padding(start = 10.dp)
+                        .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                        .background(Color(0xFF121212))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "Then",
+                        color = Color(0xFFD5D5D5),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(
+                        imageVector = minModeManeuverIcon(thenManeuver),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
-        // Extra software OLED dimming veil (touch pass-through)
-        if (veilAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = veilAlpha))
+        // 5. Minimal centered Google-style bottom ETA strip ("7 min / 2.6 mi · 6:09 PM")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(Color.Black)
+                .navigationBarsPadding()
+                .padding(top = 12.dp, bottom = 14.dp)
+                .offset(x = shiftX, y = shiftY),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = remEtaText,
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "$remDistText · $arrivalTimeText",
+                color = Color(0xFFBDBDBD),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal
             )
         }
     }
 }
 
 @Composable
-private fun OledMinMapView(state: NavState, modifier: Modifier = Modifier) {
+private fun OledMinMapView(
+    state: NavState,
+    nextManeuver: Maneuver?,
+    onTurnScreenPoint: (Offset?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -406,11 +510,20 @@ private fun OledMinMapView(state: NavState, modifier: Modifier = Modifier) {
                 isZoomGesturesEnabled = false
             }
             map.setStyle(Style.Builder().fromJson(OLED_MIN_STYLE_JSON)) { style ->
+                style.addSource(GeoJsonSource("min-route-past", FeatureCollection.fromFeatures(emptyArray<Feature>())))
+                style.addLayer(
+                    LineLayer("min-route-past-line", "min-route-past").withProperties(
+                        lineColor("#555555"),
+                        lineWidth(6.5f),
+                        lineCap(Property.LINE_CAP_ROUND),
+                        lineJoin(Property.LINE_JOIN_ROUND)
+                    )
+                )
                 style.addSource(GeoJsonSource("min-route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
                 style.addLayer(
                     LineLayer("min-route-line", "min-route").withProperties(
-                        lineColor("#E0E0E0"),
-                        lineWidth(6.0f),
+                        lineColor("#FFFFFF"),
+                        lineWidth(8.0f),
                         lineCap(Property.LINE_CAP_ROUND),
                         lineJoin(Property.LINE_JOIN_ROUND)
                     )
@@ -422,26 +535,48 @@ private fun OledMinMapView(state: NavState, modifier: Modifier = Modifier) {
 
     LaunchedEffect(styleReady, state.route, state.progress?.remainingShape) {
         if (!styleReady) return@LaunchedEffect
-        val pts = state.progress?.remainingShape?.takeIf { it.size >= 2 } ?: state.route?.points.orEmpty()
-        val source = mapRef?.style?.getSourceAs<GeoJsonSource>("min-route") ?: return@LaunchedEffect
-        if (pts.size >= 2) {
-            val line = LineString.fromLngLats(pts.map { Point.fromLngLat(it.lon, it.lat) })
-            source.setGeoJson(Feature.fromGeometry(line))
-        } else {
-            source.setGeoJson(FeatureCollection.fromFeatures(emptyArray<Feature>()))
+        val fullPts = state.route?.points.orEmpty()
+        val remPts = state.progress?.remainingShape?.takeIf { it.size >= 2 } ?: fullPts
+
+        mapRef?.style?.getSourceAs<GeoJsonSource>("min-route-past")?.let { pastSrc ->
+            if (fullPts.size >= 2) {
+                pastSrc.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(fullPts.map { Point.fromLngLat(it.lon, it.lat) })))
+            } else {
+                pastSrc.setGeoJson(FeatureCollection.fromFeatures(emptyArray<Feature>()))
+            }
+        }
+        mapRef?.style?.getSourceAs<GeoJsonSource>("min-route")?.let { src ->
+            if (remPts.size >= 2) {
+                src.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(remPts.map { Point.fromLngLat(it.lon, it.lat) })))
+            } else {
+                src.setGeoJson(FeatureCollection.fromFeatures(emptyArray<Feature>()))
+            }
         }
     }
 
-    LaunchedEffect(styleReady, state.fix, state.progress?.snapped, state.bearing) {
+    LaunchedEffect(styleReady, state.fix, state.progress?.snapped, state.bearing, nextManeuver) {
         val map = mapRef ?: return@LaunchedEffect
         val pos = state.progress?.snapped ?: state.fix ?: state.route?.points?.firstOrNull() ?: return@LaunchedEffect
+        val topPad = (mapView.height * 0.42).toDouble().coerceAtLeast(0.0)
         val camera = CameraPosition.Builder()
             .target(LatLng(pos.lat, pos.lon))
-            .zoom(16.0)
-            .tilt(45.0)
+            .zoom(16.2)
+            .tilt(48.0)
             .bearing(state.bearing.toDouble())
+            .padding(0.0, topPad, 0.0, 0.0)
             .build()
         map.moveCamera(CameraUpdateFactory.newCameraPosition(camera))
+
+        if (nextManeuver != null && mapView.width > 0 && mapView.height > 0) {
+            val screenPt = map.projection.toScreenLocation(LatLng(nextManeuver.point.lat, nextManeuver.point.lon))
+            if (screenPt.y in (mapView.height * 0.20f)..(mapView.height * 0.72f)) {
+                onTurnScreenPoint(Offset(screenPt.x, screenPt.y))
+            } else {
+                onTurnScreenPoint(null)
+            }
+        } else {
+            onTurnScreenPoint(null)
+        }
     }
 
     AndroidView(factory = { mapView }, modifier = modifier)
