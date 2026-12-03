@@ -167,8 +167,10 @@ class QuestMinModeActivity : ComponentActivity() {
             val state by controller.state.collectAsStateWithLifecycle()
             var modeStep by remember { mutableIntStateOf(0) }
 
+                        val wasNavigating = remember { androidx.compose.runtime.mutableStateOf(state.navigating) }
             LaunchedEffect(state.arrived, state.navigating) {
-                if (state.arrived || !state.navigating) {
+                if (state.navigating) wasNavigating.value = true
+                if (state.arrived || (wasNavigating.value && !state.navigating)) {
                     finish()
                 }
             }
