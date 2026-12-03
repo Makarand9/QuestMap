@@ -319,24 +319,15 @@ private fun QuestMinModeScreen(
                     .background(Color(0xFF1A1A1A)),
                 contentAlignment = Alignment.Center
             ) {
-                val customBmp = remember(state.mode) { CustomCursorManager.loadBitmap(context, state.mode) }
-                if (customBmp != null) {
-                    Image(
-                        bitmap = customBmp.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.size(34.dp)
-                    )
-                } else {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        val path = Path().apply {
-                            moveTo(size.width / 2f, 0f)
-                            lineTo(size.width * 0.90f, size.height)
-                            lineTo(size.width / 2f, size.height * 0.72f)
-                            lineTo(size.width * 0.10f, size.height)
-                            close()
-                        }
-                        drawPath(path, color = Color.White)
+                                Canvas(modifier = Modifier.size(22.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width / 2f, 0f)
+                        lineTo(size.width * 0.90f, size.height)
+                        lineTo(size.width / 2f, size.height * 0.72f)
+                        lineTo(size.width * 0.10f, size.height)
+                        close()
                     }
+                    drawPath(path, color = Color.White)
                 }
             }
             if (currentRoadName != null) {
