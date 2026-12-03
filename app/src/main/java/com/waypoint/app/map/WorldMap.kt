@@ -328,9 +328,13 @@ internal fun WorldMap(state: NavState, onPin: (Place)->Unit, onMapError: (String
         if(m==null || !active || !showScaleBar || styleReady==0)scaleTick=null
         else refreshScale(m,true)
     }
-    LaunchedEffect(map,styleReady,useModel,modelBitmap,state.world,state.mode,state.headingReliable) {
-        if(styleReady==0)return@LaunchedEffect
+        LaunchedEffect(map,styleReady,useModel,modelBitmap,state.world,state.mode,state.headingReliable,active) {
         val style=map?.style ?: return@LaunchedEffect
+        if(styleReady==0)return@LaunchedEffect
+        style.addImage("nav-arrow", CustomCursorManager.loadBitmap(context, TravelMode.WALK) ?: mapPlayer(context, state.world))
+        style.addImage("vehicle-car", CustomCursorManager.loadBitmap(context, TravelMode.CAR) ?: mapVehicle(state.world, TravelMode.CAR))
+        style.addImage("vehicle-bike", CustomCursorManager.loadBitmap(context, TravelMode.MOTORCYCLE) ?: mapVehicle(state.world, TravelMode.MOTORCYCLE))
+        style.addImage("vehicle-bicycle", CustomCursorManager.loadBitmap(context, TravelMode.BICYCLE) ?: mapVehicle(state.world, TravelMode.BICYCLE))
         if(useModel)style.addImage(CURSOR_MODEL_IMAGE,requireNotNull(modelBitmap))
         style.getLayerAs<SymbolLayer>("position-arrow")?.showPlayerMarker(state,useModel,markerDirectionReliable)
     }
