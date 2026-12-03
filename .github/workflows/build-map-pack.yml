@@ -21,7 +21,7 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Resolve & Download Geofabrik OSM extract
+      - name: Resolve Geofabrik URL
         env:
           REGION_ID: ${{ inputs.region_id }}
         run: |
@@ -39,6 +39,9 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as envf:
               envf.write(f"PBF_URL={pbf_url}\nSLUG={slug}\nREGION_NAME={name}\n")
           PYEOF
+
+      - name: Download Geofabrik OSM extract
+        run: |
           curl -fL "$PBF_URL" -o region.osm.pbf
           ls -lh region.osm.pbf
 
