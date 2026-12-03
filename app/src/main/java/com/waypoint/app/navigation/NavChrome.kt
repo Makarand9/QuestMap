@@ -512,7 +512,10 @@ internal fun NavSideControls(state: NavState, onMute: () -> Unit, onLocate: () -
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Contrast, "Power Saver", tint = Color(0xFFFFB000), modifier = Modifier.size(18.dp))
+                                     Canvas(Modifier.size(18.dp)) {
+                     drawCircle(color = Color.White, style = Stroke(width = 1.6.dp.toPx()))
+                     drawArc(color = Color.White, startAngle = -90f, sweepAngle = 180f, useCenter = true)
+                 }
                     Text("OLED", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
