@@ -515,7 +515,6 @@ fun WaypointApp(controller: NavigationController,state: NavState,destinationLaun
                                         onShare={externalPlace=state.selected},mapError=mapError,
                                         compactLandscape=sidePreview,onTransit={transitFor=state.selected})
                                 } else if(state.navigating && landscape) {
-                                    AtlasFrame(state.world)
                                     Column(Modifier.align(Alignment.TopStart)
                                         .width(minOf(400.dp,overlayWidth/2-16.dp))
                                         .onGloballyPositioned { routeHeaderBounds=it.boundsInRoot() }
@@ -539,7 +538,6 @@ fun WaypointApp(controller: NavigationController,state: NavState,destinationLaun
                                             controller::toggleVoice,atlasActions.locate,atlasActions.toggleMapOrientation,Modifier.fillMaxWidth())
                                     }
                                 } else {
-                                    AtlasFrame(state.world)
                                     SharedTransitionLayout {
                                         val sharedScope=this
                                         val navigationSurface=rememberSharedContentState("route-start-to-guidance")
