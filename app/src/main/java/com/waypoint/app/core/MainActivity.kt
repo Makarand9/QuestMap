@@ -802,9 +802,18 @@ fun WaypointApp(controller: NavigationController,state: NavState,destinationLaun
     val routeColor=Color(android.graphics.Color.parseColor(
         if(world==World.SAINTS && navigating)"#86D955" else world.routeColor))
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick={open=true},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Map information"}) {
-        Row(Modifier.background(Ink.copy(alpha=.94f),RoundedCornerShape(4.dp)).padding(horizontal=8.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){Icon(Icons.Default.Info,null,Modifier.size(14.dp),tint=Cream);Text("Map info",color=Cream,fontSize=TypeScale.Caption)}
-    }
+      Column(horizontalAlignment=Alignment.Start) {
+     if(navigating) {
+         TextButton(onClick={
+             context.startActivity(Intent(context, QuestMinModeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+         },modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Power saving mode"}) {
+             Row(Modifier.background(Ink.copy(alpha=.94f),RoundedCornerShape(4.dp)).padding(horizontal=8.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){Icon(Icons.Default.Bolt,null,Modifier.size(14.dp),tint=Color(0xFFFFB000));Text("Power Saver",color=Cream,fontSize=TypeScale.Caption)}
+         }
+     }
+     TextButton(onClick={open=true},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Map information"}) {
+         Row(Modifier.background(Ink.copy(alpha=.94f),RoundedCornerShape(4.dp)).padding(horizontal=8.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){Icon(Icons.Default.Info,null,Modifier.size(14.dp),tint=Cream);Text("Map info",color=Cream,fontSize=TypeScale.Caption)}
+     }
+ }
     if(open) AlertDialog(onDismissRequest={open=false},title={Text("Map information · ${world.title}",color=palette.foreground)},text={
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Map key",style=MaterialTheme.typography.titleSmall,color=palette.foreground)
