@@ -15,11 +15,11 @@ jobs:
   build-pack:
     runs-on: ubuntu-latest
     steps:
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       - name: Resolve Geofabrik URL
         env:
@@ -50,6 +50,7 @@ jobs:
           curl -fL "https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar" -o planetiler.jar
           java -Xmx6g -jar planetiler.jar \
             --osm-path=region.osm.pbf \
+            --bounds=osm \
             --download \
             --output="${SLUG}-tiles.pmtiles" \
             --force
@@ -85,4 +86,3 @@ jobs:
           files: |
             ${{ env.SLUG }}-tiles.pmtiles
             ${{ env.SLUG }}-routing.zip
-            
