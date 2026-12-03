@@ -126,6 +126,7 @@ internal fun CursorModelSettings(state: NavState, controller: NavigationControll
             }
         }
         error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+                CustomCursorImporterSection()
     }
 }
 
