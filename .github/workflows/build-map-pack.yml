@@ -2,14 +2,14 @@ name: Build Offline Map Pack
 
 on:
   schedule:
-    # Auto-rebuilds fresh OpenStreetMap packs on the 1st of every month at 03:00 UTC
+    # Auto-rebuilds fresh OpenStreetMap state packs on the 1st of every month at 03:00 UTC
     - cron: '0 3 1 * *'
   workflow_dispatch:
     inputs:
-      mode:
-        description: 'Build mode: all-india-zones, maharashtra, goa, gujarat, karnataka, or any Geofabrik ID'
+      state:
+        description: 'Enter all-india-states, or one state (e.g. maharashtra, goa, gujarat, karnataka, kerala, tamil-nadu, delhi-ncr)'
         required: true
-        default: 'all-india-zones'
+        default: 'all-india-states'
 
 permissions:
   contents: write
@@ -22,31 +22,41 @@ jobs:
     steps:
       - id: set-matrix
         env:
-          MODE: ${{ github.event.inputs.mode || 'all-india-zones' }}
+          STATE: ${{ github.event.inputs.state || 'all-india-states' }}
         run: |
           python3 - << 'PYEOF'
           import json, os
-          mode = os.environ["MODE"].strip().lower()
-          if mode == "all-india-zones":
-              items = [
-                  {"slug": "maharashtra", "geofabrik": "western-zone", "bbox": "72.6,15.6,80.9,22.1"},
-                  {"slug": "western-zone", "geofabrik": "western-zone", "bbox": ""},
-                  {"slug": "southern-zone", "geofabrik": "southern-zone", "bbox": ""},
-                  {"slug": "northern-zone", "geofabrik": "northern-zone", "bbox": ""},
-                  {"slug": "central-zone", "geofabrik": "central-zone", "bbox": ""},
-                  {"slug": "eastern-zone", "geofabrik": "eastern-zone", "bbox": ""},
-                  {"slug": "north-eastern-zone", "geofabrik": "north-eastern-zone", "bbox": ""},
-              ]
-          elif mode == "maharashtra":
-              items = [{"slug": "maharashtra", "geofabrik": "western-zone", "bbox": "72.6,15.6,80.9,22.1"}]
-          elif mode == "goa":
-              items = [{"slug": "goa", "geofabrik": "western-zone", "bbox": "73.6,14.8,74.4,15.8"}]
-          elif mode == "gujarat":
-              items = [{"slug": "gujarat", "geofabrik": "western-zone", "bbox": "68.1,20.1,74.5,24.7"}]
-          elif mode == "karnataka":
-              items = [{"slug": "karnataka", "geofabrik": "southern-zone", "bbox": "74.0,11.5,78.6,18.5"}]
+          states = [
+              {"slug": "maharashtra",      "zone": "western-zone",       "bbox": "72.6,15.6,80.9,22.1"},
+              {"slug": "goa",              "zone": "western-zone",       "bbox": "73.6,14.8,74.4,15.8"},
+              {"slug": "gujarat",          "zone": "western-zone",       "bbox": "68.1,20.1,74.5,24.7"},
+              {"slug": "karnataka",        "zone": "southern-zone",      "bbox": "74.0,11.5,78.6,18.5"},
+              {"slug": "tamil-nadu",       "zone": "southern-zone",      "bbox": "76.2,8.0,80.4,13.6"},
+              {"slug": "kerala",           "zone": "southern-zone",      "bbox": "74.8,8.2,77.5,12.8"},
+              {"slug": "telangana",        "zone": "southern-zone",      "bbox": "77.2,15.8,81.3,19.9"},
+              {"slug": "andhra-pradesh",   "zone": "southern-zone",      "bbox": "76.7,12.6,84.8,19.2"},
+              {"slug": "madhya-pradesh",   "zone": "central-zone",       "bbox": "74.0,21.1,82.8,26.9"},
+              {"slug": "chhattisgarh",     "zone": "central-zone",       "bbox": "80.2,17.8,84.4,24.1"},
+              {"slug": "uttar-pradesh",    "zone": "central-zone",       "bbox": "77.1,23.8,84.7,30.4"},
+              {"slug": "rajasthan",        "zone": "northern-zone",      "bbox": "69.5,23.0,78.3,30.2"},
+              {"slug": "delhi-ncr",        "zone": "northern-zone",      "bbox": "76.8,28.4,77.6,28.9"},
+              {"slug": "punjab",           "zone": "northern-zone",      "bbox": "73.9,29.5,76.9,32.6"},
+              {"slug": "haryana",          "zone": "northern-zone",      "bbox": "74.4,27.6,77.6,30.9"},
+              {"slug": "himachal-pradesh", "zone": "northern-zone",      "bbox": "75.6,30.3,79.0,33.3"},
+              {"slug": "uttarakhand",      "zone": "northern-zone",      "bbox": "77.5,28.7,81.1,31.5"},
+              {"slug": "west-bengal",      "zone": "eastern-zone",       "bbox": "85.8,21.5,89.9,27.3"},
+              {"slug": "bihar",            "zone": "eastern-zone",       "bbox": "83.3,24.3,88.3,27.6"},
+              {"slug": "odisha",           "zone": "eastern-zone",       "bbox": "81.3,17.8,87.5,22.6"},
+              {"slug": "jharkhand",        "zone": "eastern-zone",       "bbox": "83.3,21.9,87.9,25.4"},
+              {"slug": "assam",            "zone": "north-eastern-zone", "bbox": "89.7,24.1,96.0,28.0"},
+          ]
+          req = os.environ["STATE"].strip().lower()
+          if req == "all-india-states":
+              items = states
           else:
-              items = [{"slug": mode.replace("/", "-"), "geofabrik": mode, "bbox": ""}]
+              items = [s for s in states if s["slug"] == req]
+              if not items:
+                  raise SystemExit(f"State '{req}' not found. Use all-india-states or a state slug like maharashtra.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"matrix={json.dumps(items)}\n")
           PYEOF
@@ -56,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         target: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
@@ -66,39 +76,22 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Resolve Geofabrik URL
+      - name: Download & clip state OSM extract
         env:
-          REGION_ID: ${{ matrix.target.geofabrik }}
+          ZONE: ${{ matrix.target.zone }}
           SLUG: ${{ matrix.target.slug }}
-        run: |
-          python3 - << 'PYEOF'
-          import json, os, urllib.request
-          rid = os.environ["REGION_ID"].strip().lower()
-          data = json.loads(urllib.request.urlopen("https://download.geofabrik.de/index-v1-nogeom.json").read())
-          match = next((f["properties"] for f in data["features"] if f["properties"].get("id", "").lower() == rid), None)
-          if not match:
-              raise SystemExit(f"Region ID '{rid}' not found in Geofabrik index.")
-          with open(os.environ["GITHUB_ENV"], "a") as envf:
-              envf.write(f"PBF_URL={match['urls']['pbf']}\nSLUG={os.environ['SLUG']}\n")
-          PYEOF
-
-      - name: Download & optionally clip state OSM extract
-        env:
           BBOX: ${{ matrix.target.bbox }}
         run: |
-          curl -fL "$PBF_URL" -o full.osm.pbf
-          if [ -n "$BBOX" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-            osmium extract --bbox="$BBOX" full.osm.pbf -o region.osm.pbf --overwrite
-            rm -f full.osm.pbf
-          else
-            mv full.osm.pbf region.osm.pbf
-          fi
+          echo "SLUG=$SLUG" >> $GITHUB_ENV
+          curl -fL --retry 3 --retry-delay 5 "https://download.geofabrik.de/asia/india/${ZONE}/${ZONE}-latest.osm.pbf" -o full.osm.pbf
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          osmium extract --bbox="$BBOX" full.osm.pbf -o region.osm.pbf --overwrite
+          rm -f full.osm.pbf
           ls -lh region.osm.pbf
 
       - name: Build OpenMapTiles vector archive (tiles.pmtiles)
         run: |
-          curl -fL "https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar" -o planetiler.jar
+          curl -fL --retry 3 "https://github.com/onthegomap/planetiler/releases/download/v0.11.1/planetiler.jar" -o planetiler.jar
           java -Xmx6g -jar planetiler.jar \
             --osm-path=region.osm.pbf \
             --download \
@@ -108,7 +101,7 @@ jobs:
 
       - name: Build GraphHopper 9.1 offline routing graph (routing.zip)
         run: |
-          curl -fL "https://github.com/graphhopper/graphhopper/releases/download/9.1/graphhopper-web-9.1.jar" -o graphhopper.jar
+          curl -fL --retry 3 "https://github.com/graphhopper/graphhopper/releases/download/9.1/graphhopper-web-9.1.jar" -o graphhopper.jar
           cat << 'EOF' > gh-config.yml
           graphhopper:
             datareader.file: region.osm.pbf
@@ -127,11 +120,11 @@ jobs:
           zip -r "${SLUG}-routing.zip" graph-cache
           ls -lh "${SLUG}-routing.zip"
 
-      - name: Publish Map Pack to Releases
+      - name: Publish State Map Pack to Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: map-packs
-          name: QuestMap Offline Region Packs
+          name: QuestMap Offline State Packs
           prerelease: true
           files: |
             ${{ env.SLUG }}-tiles.pmtiles
