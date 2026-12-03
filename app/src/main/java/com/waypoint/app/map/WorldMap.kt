@@ -350,10 +350,10 @@ internal fun WorldMap(state: NavState, onPin: (Place)->Unit, onMapError: (String
             val prepared=HashMap<String,Bitmap>(poiCategories.size+12).apply {
                 mapMaterial(context,requestedWorld,requestedNight)?.let { put("world-material",it) }
                 putAll(mapTextureKit(context,requestedWorld))
-                put("nav-arrow",mapPlayer(context,requestedWorld))
-                put("vehicle-car",mapVehicle(requestedWorld,TravelMode.CAR))
-                put("vehicle-bike",mapVehicle(requestedWorld,TravelMode.MOTORCYCLE))
-                put("vehicle-bicycle",mapVehicle(requestedWorld,TravelMode.BICYCLE))
+                put("nav-arrow", CustomCursorManager.loadBitmap(context, TravelMode.WALK) ?: mapPlayer(context, requestedWorld))
+                put("vehicle-car", CustomCursorManager.loadBitmap(context, TravelMode.CAR) ?: mapVehicle(requestedWorld, TravelMode.CAR))
+                put("vehicle-bike", CustomCursorManager.loadBitmap(context, TravelMode.MOTORCYCLE) ?: mapVehicle(requestedWorld, TravelMode.MOTORCYCLE))
+                put("vehicle-bicycle", CustomCursorManager.loadBitmap(context, TravelMode.BICYCLE) ?: mapVehicle(requestedWorld, TravelMode.BICYCLE))
                 put("position-uncertain",mapUnknownPosition(requestedWorld))
                 put("destination-marker",mapDestination(context,requestedWorld,requestedNight))
                 poiCategories.forEach { category ->
