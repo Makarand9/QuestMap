@@ -497,6 +497,26 @@ internal fun NavSideControls(state: NavState, onMute: () -> Unit, onLocate: () -
             val limit = state.speedLimitKmh
             if (state.speedWarning && limit != null && state.navigating) SpeedLimitSign(speedLimitForDisplay(limit, state.imperial), over)
             ChromeButton(world, Icons.Default.Layers, "Worlds", onWorlds)
+                        val navContext = androidx.compose.ui.platform.LocalContext.current
+            Surface(
+                onClick = {
+                    navContext.startActivity(android.content.Intent(navContext, QuestMinModeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                },
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Black,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFFFB000)),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Contrast, "Power Saver", tint = Color(0xFFFFB000), modifier = Modifier.size(18.dp))
+                    Text("OLED", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+
         }
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
