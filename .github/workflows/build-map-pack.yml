@@ -1,19 +1,64 @@
 name: Build Offline Map Pack
 
 on:
+  schedule:
+    # Auto-rebuilds fresh OpenStreetMap packs on the 1st of every month at 03:00 UTC
+    - cron: '0 3 1 * *'
   workflow_dispatch:
     inputs:
-      region_id:
-        description: 'Any Geofabrik region ID (e.g. western-zone, southern-zone, northern-zone, india, us/california)'
+      mode:
+        description: 'Build mode: all-india-zones, maharashtra, goa, gujarat, karnataka, or any Geofabrik ID'
         required: true
-        default: 'western-zone'
+        default: 'all-india-zones'
 
 permissions:
   contents: write
 
 jobs:
-  build-pack:
+  plan:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - id: set-matrix
+        env:
+          MODE: ${{ github.event.inputs.mode || 'all-india-zones' }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os
+          mode = os.environ["MODE"].strip().lower()
+          if mode == "all-india-zones":
+              items = [
+                  {"slug": "maharashtra", "geofabrik": "western-zone", "bbox": "72.6,15.6,80.9,22.1"},
+                  {"slug": "western-zone", "geofabrik": "western-zone", "bbox": ""},
+                  {"slug": "southern-zone", "geofabrik": "southern-zone", "bbox": ""},
+                  {"slug": "northern-zone", "geofabrik": "northern-zone", "bbox": ""},
+                  {"slug": "central-zone", "geofabrik": "central-zone", "bbox": ""},
+                  {"slug": "eastern-zone", "geofabrik": "eastern-zone", "bbox": ""},
+                  {"slug": "north-eastern-zone", "geofabrik": "north-eastern-zone", "bbox": ""},
+              ]
+          elif mode == "maharashtra":
+              items = [{"slug": "maharashtra", "geofabrik": "western-zone", "bbox": "72.6,15.6,80.9,22.1"}]
+          elif mode == "goa":
+              items = [{"slug": "goa", "geofabrik": "western-zone", "bbox": "73.6,14.8,74.4,15.8"}]
+          elif mode == "gujarat":
+              items = [{"slug": "gujarat", "geofabrik": "western-zone", "bbox": "68.1,20.1,74.5,24.7"}]
+          elif mode == "karnataka":
+              items = [{"slug": "karnataka", "geofabrik": "southern-zone", "bbox": "74.0,11.5,78.6,18.5"}]
+          else:
+              items = [{"slug": mode.replace("/", "-"), "geofabrik": mode, "bbox": ""}]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"matrix={json.dumps(items)}\n")
+          PYEOF
+
+  build-pack:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        target: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - name: Set up JDK 25
         uses: actions/setup-java@v4
@@ -23,7 +68,8 @@ jobs:
 
       - name: Resolve Geofabrik URL
         env:
-          REGION_ID: ${{ inputs.region_id }}
+          REGION_ID: ${{ matrix.target.geofabrik }}
+          SLUG: ${{ matrix.target.slug }}
         run: |
           python3 - << 'PYEOF'
           import json, os, urllib.request
@@ -32,17 +78,22 @@ jobs:
           match = next((f["properties"] for f in data["features"] if f["properties"].get("id", "").lower() == rid), None)
           if not match:
               raise SystemExit(f"Region ID '{rid}' not found in Geofabrik index.")
-          pbf_url = match["urls"]["pbf"]
-          slug = rid.replace("/", "-")
-          name = match.get("name", rid)
-          print(f"Matched: {name} -> {pbf_url}")
           with open(os.environ["GITHUB_ENV"], "a") as envf:
-              envf.write(f"PBF_URL={pbf_url}\nSLUG={slug}\nREGION_NAME={name}\n")
+              envf.write(f"PBF_URL={match['urls']['pbf']}\nSLUG={os.environ['SLUG']}\n")
           PYEOF
 
-      - name: Download Geofabrik OSM extract
+      - name: Download & optionally clip state OSM extract
+        env:
+          BBOX: ${{ matrix.target.bbox }}
         run: |
-          curl -fL "$PBF_URL" -o region.osm.pbf
+          curl -fL "$PBF_URL" -o full.osm.pbf
+          if [ -n "$BBOX" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+            osmium extract --bbox="$BBOX" full.osm.pbf -o region.osm.pbf --overwrite
+            rm -f full.osm.pbf
+          else
+            mv full.osm.pbf region.osm.pbf
+          fi
           ls -lh region.osm.pbf
 
       - name: Build OpenMapTiles vector archive (tiles.pmtiles)
